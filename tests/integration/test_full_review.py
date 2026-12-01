@@ -34,7 +34,7 @@ def mock_fixtures():
 
 def test_full_review_pipeline_end_to_end(mock_fixtures, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    os.environ["ACTION_PATH"] = "/home/student/worktrees/ws-qa"
+    os.environ["ACTION_PATH"] = "/home/student/codesentinel-ai"
     monkeypatch.setenv("API_KEY", "mock-api-key-12345")
     
     gh_data = mock_fixtures["github"]
@@ -143,7 +143,7 @@ def test_full_review_pipeline_end_to_end(mock_fixtures, tmp_path, monkeypatch):
 
 def test_full_triage_pipeline_end_to_end(mock_fixtures, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    os.environ["ACTION_PATH"] = "/home/student/worktrees/ws-qa"
+    os.environ["ACTION_PATH"] = "/home/student/codesentinel-ai"
     monkeypatch.setenv("API_KEY", "mock-api-key-12345")
     
     gh_data = mock_fixtures["github"]
@@ -220,7 +220,7 @@ def test_full_triage_pipeline_end_to_end(mock_fixtures, tmp_path, monkeypatch):
 
 def test_full_review_pipeline_clean_pr(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    os.environ["ACTION_PATH"] = "/home/student/worktrees/ws-qa"
+    os.environ["ACTION_PATH"] = "/home/student/codesentinel-ai"
     monkeypatch.setenv("API_KEY", "mock-api-key-12345")
     
     clean_diff = """diff --git a/src/math_utils.py b/src/math_utils.py
