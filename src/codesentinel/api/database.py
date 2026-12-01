@@ -115,6 +115,11 @@ class EvalMetricRecord(Base):
     details_json = Column(Text, nullable=True)
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
 
+class SystemSetting(Base):
+    __tablename__ = "settings"
+    key = Column(String, primary_key=True, index=True)
+    value = Column(String, nullable=False)
+
 def init_db():
     Base.metadata.create_all(bind=engine)
     import sqlite3
@@ -145,6 +150,38 @@ def init_db():
     conn.close()
 
 init_db()
+
+def _default_repo() -> str:
+    return f"{os.environ.get('TEST_OWNER', 'kushmunjal')}/{os.environ.get('TEST_REPO', 'codesentinel-test')}"
+
+def get_active_repo() -> str:
+    db = SessionLocal()
+    try:
+        row = db.query(SystemSetting).filter(SystemSetting.key == "active_repo").first()
+        return row.value if row and "/" in row.value else _default_repo()
+    finally:
+        db.close()
+
+def set_active_repo(repo_full_name: str) -> bool:
+    """Persist active 'owner/repo' and reset PR/issue cache if changed."""
+    db = SessionLocal()
+    try:
+        row = db.query(SystemSetting).filter(SystemSetting.key == "active_repo").first()
+        current = row.value if row else _default_repo()
+        changed = current != repo_full_name
+        if row:
+            row.value = repo_full_name
+        else:
+            db.add(SystemSetting(key="active_repo", value=repo_full_name))
+        if changed:
+            # ponytail: single-active-repo cache reset avoids SQLite unique(number) collisions; use composite (repo, number) if multi-repo history is needed
+            db.query(FindingRecord).delete()
+            db.query(PRState).delete()
+            db.query(IssueState).delete()
+        db.commit()
+        return changed
+    finally:
+        db.close()
 
 def get_db():
     db = SessionLocal()

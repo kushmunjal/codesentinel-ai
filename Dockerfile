@@ -13,6 +13,7 @@ WORKDIR /app
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     HOME=/home/student \
+    ACTION_PATH=/app \
     DATABASE_PATH=/data/codesentinel.db \
     PORT=8080
 
@@ -23,6 +24,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 COPY pyproject.toml README.md ./
 COPY src/ ./src/
+COPY prompts/ ./prompts/
+COPY daemon.py ./
 RUN pip install --no-cache-dir .
 
 # Copy built frontend assets from stage 1

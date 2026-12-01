@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import {
   Activity,
+  FolderGit2,
   GitPullRequest,
   LayoutDashboard,
   Settings as SettingsIcon,
@@ -17,11 +18,74 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { useAuth } from "@/context/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { fetchRepos, setActiveRepo } from "@/lib/api";
 
 export function SidebarLayout({ children }: { children: React.ReactNode }) {
   const location = useLocation();
   const { user, isAuthenticated, logout } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [activeRepo, setActiveRepoState] = useState<string>("");
+  const [repos, setRepos] = useState<string[]>([]);
+  const [switchingRepo, setSwitchingRepo] = useState(false);
+
+  const loadRepos = async () => {
+    const data = await fetchRepos();
+    setActiveRepoState(data.active_repo);
+    setRepos(data.repos);
+  };
+
+  useEffect(() => {
+    loadRepos();
+  }, []);
+
+  const handleRepoChange = async (nextRepo: string) => {
+    if (!nextRepo || nextRepo === activeRepo) return;
+    setSwitchingRepo(true);
+    try {
+      const res = await setActiveRepo(nextRepo);
+      setActiveRepoState(res.active_repo);
+      if (!repos.includes(res.active_repo)) {
+        setRepos((prev) => [res.active_repo, ...prev]);
+      }
+    } catch (err) {
+      console.error("Failed to switch repository:", err);
+    } finally {
+      setSwitchingRepo(false);
+    }
+  };
+
+  const renderRepoSelector = () => (
+    <div className="space-y-1.5 px-1">
+      <label className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+        <FolderGit2 className="h-3.5 w-3.5" />
+        <span>Target Repository</span>
+      </label>
+      <Select
+        value={activeRepo}
+        onValueChange={handleRepoChange}
+        onOpenChange={(open) => { if (open) loadRepos(); }}
+        disabled={switchingRepo || repos.length === 0}
+      >
+        <SelectTrigger aria-label="Target Repository" className="h-8 text-xs font-mono">
+          <SelectValue placeholder="Loading repositories..." />
+        </SelectTrigger>
+        <SelectContent>
+          {repos.map((repo) => (
+            <SelectItem key={repo} value={repo} className="text-xs font-mono">
+              {repo}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  );
 
   const nav = [
     { name: "Overview", href: "/", icon: LayoutDashboard },
@@ -66,6 +130,7 @@ export function SidebarLayout({ children }: { children: React.ReactNode }) {
           aria-label="Mobile Navigation"
           className="md:hidden fixed inset-0 top-[57px] bg-background/95 backdrop-blur-sm z-20 flex flex-col p-6 space-y-4 overflow-y-auto"
         >
+          <div className="pb-2">{renderRepoSelector()}</div>
           <nav className="flex flex-col gap-2">
             {nav.map((item) => {
               const isActive = location.pathname === item.href;
@@ -128,6 +193,8 @@ export function SidebarLayout({ children }: { children: React.ReactNode }) {
               <span>CodeSentinel</span>
             </Link>
           </div>
+
+          <div className="pt-1">{renderRepoSelector()}</div>
 
           <nav className="flex flex-col gap-1.5 pt-2">
             {nav.map((item) => {
@@ -202,7 +269,7 @@ export function SidebarLayout({ children }: { children: React.ReactNode }) {
         className="flex-1 overflow-y-auto p-4 md:p-8 focus:outline-none"
         tabIndex={-1}
       >
-        <div className="max-w-7xl mx-auto space-y-6">
+        <div key={activeRepo || "default"} className="max-w-7xl mx-auto space-y-6">
           {children}
         </div>
       </main>

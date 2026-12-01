@@ -1,24 +1,30 @@
 import time
 import os
 from codesentinel.github_client import GitHubClient
-from codesentinel.api.database import SessionLocal, IssueState, PRState
+from codesentinel.api.database import SessionLocal, IssueState, PRState, get_active_repo
 from codesentinel.triage.pipeline import run_triage_pipeline
 from codesentinel.review.pipeline import run_pipeline
 
-OWNER = os.environ.get("TEST_OWNER", "kushmunjal")
-REPO = os.environ.get("TEST_REPO", "codesentinel-test")
 POLL_INTERVAL = int(os.environ.get("POLL_INTERVAL", "10"))
+_last_repo = None
 
-print(f"Starting CodeSentinel Daemon. Polling {OWNER}/{REPO} every {POLL_INTERVAL}s...")
+print(f"Starting CodeSentinel Daemon. Polling {get_active_repo()} every {POLL_INTERVAL}s...")
 
 def poll_once():
+    global _last_repo
+    active_repo = get_active_repo()
+    if active_repo != _last_repo:
+        if _last_repo is not None:
+            print(f"Switched active repository to {active_repo}")
+        _last_repo = active_repo
+    owner, repo = active_repo.split("/", 1)
+
     client = GitHubClient()
-    items = client.get_issues(OWNER, REPO)
+    items = client.get_issues(owner, repo)
     db = SessionLocal()
     try:
         for item in items:
             number = item["number"]
-            title = item.get("title", "")
             is_pr = "pull_request" in item
             
             if is_pr:
@@ -26,18 +32,18 @@ def poll_once():
                 if not db_pr:
                     print(f"New PR detected: #{number}")
                     try:
-                        run_pipeline(OWNER, REPO, number)
+                        run_pipeline(owner, repo, number)
                     except Exception as e:
                         print(f"Error reviewing PR #{number}: {e}")
                 else:
                     try:
-                        resp = client.get(f"https://api.github.com/repos/{OWNER}/{REPO}/pulls/{number}")
+                        resp = client.get(f"https://api.github.com/repos/{owner}/{repo}/pulls/{number}")
                         if getattr(resp, "ok", False) or getattr(resp, "status_code", 0) == 200:
                             pr_data = resp.json()
                             current_sha = pr_data.get("head", {}).get("sha", "")
                             if current_sha and current_sha != db_pr.last_reviewed_sha:
                                 print(f"New commit detected on PR #{number} ({current_sha[:8]}). Running review...")
-                                run_pipeline(OWNER, REPO, number)
+                                run_pipeline(owner, repo, number)
                     except Exception as e:
                         print(f"Error checking PR #{number} update: {e}")
             else:
@@ -45,12 +51,12 @@ def poll_once():
                 if not db_iss:
                     print(f"New Issue detected: #{number}")
                     try:
-                        run_triage_pipeline(OWNER, REPO, number)
+                        run_triage_pipeline(owner, repo, number)
                     except Exception as e:
                         print(f"Error triaging Issue #{number}: {e}")
                 else:
                     try:
-                        run_triage_pipeline(OWNER, REPO, number)
+                        run_triage_pipeline(owner, repo, number)
                     except Exception:
                         pass
     finally:

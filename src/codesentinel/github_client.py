@@ -37,6 +37,10 @@ class GitHubClient:
         url = f"https://api.github.com/repos/{owner}/{repo}/issues?state={state}&per_page={per_page}"
         return self.get(url).json()
 
+    def get_repos(self, per_page: int = 100) -> list[str]:
+        url = f"https://api.github.com/user/repos?per_page={per_page}&sort=updated"
+        return [r["full_name"] for r in self.get(url).json() if r.get("full_name")]
+
     def add_labels_to_issue(self, owner: str, repo: str, issue_number: int, labels: list[str]):
         url = f"https://api.github.com/repos/{owner}/{repo}/issues/{issue_number}/labels"
         self.session.post(url, json={"labels": labels}).raise_for_status()

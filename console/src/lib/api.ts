@@ -295,7 +295,7 @@ export async function fetchPRs(): Promise<PRDetail[]> {
     });
     if (res.ok) {
       const data = await res.json();
-      if (Array.isArray(data) && data.length > 0) {
+      if (Array.isArray(data)) {
         return data.map((pr: any) => {
           const match = DEFAULT_PRS.find(d => d.number === pr.number);
           return {
@@ -337,7 +337,7 @@ export async function fetchIssues(): Promise<IssueDetail[]> {
     });
     if (res.ok) {
       const data = await res.json();
-      if (Array.isArray(data) && data.length > 0) {
+      if (Array.isArray(data)) {
         return data.map((iss: any) => {
           const match = DEFAULT_ISSUES.find(d => d.number === iss.number);
           let missingInfoList = iss.missing_info;
@@ -398,5 +398,32 @@ export async function loginUser(
     throw new Error(errorData?.detail || "Invalid credentials. Please verify username and password.");
   }
 
+  return await res.json();
+}
+
+export async function fetchRepos(): Promise<{ active_repo: string; repos: string[] }> {
+  try {
+    const res = await fetch(`${API_BASE}/repos`, {
+      headers: { ...getAuthHeader(), "Accept": "application/json" }
+    });
+    if (res.ok) {
+      return await res.json();
+    }
+  } catch (err) {
+    console.warn("Using default repo due to fetch error:", err);
+  }
+  return { active_repo: "kushmunjal/codesentinel-test", repos: ["kushmunjal/codesentinel-test"] };
+}
+
+export async function setActiveRepo(repo: string): Promise<{ status: string; active_repo: string; changed: boolean }> {
+  const res = await fetch(`${API_BASE}/repo`, {
+    method: "PUT",
+    headers: { ...getAuthHeader(), "Content-Type": "application/json" },
+    body: JSON.stringify({ repo })
+  });
+  if (!res.ok) {
+    const errorData = await res.json().catch(() => null);
+    throw new Error(errorData?.detail || "Failed to switch repository");
+  }
   return await res.json();
 }

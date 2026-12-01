@@ -1,6 +1,7 @@
 from collections import defaultdict
 from contextlib import asynccontextmanager
 import os
+import re
 from threading import Lock
 import time
 
@@ -13,9 +14,10 @@ from sqlalchemy import text
 import uvicorn
 
 from codesentinel.api.auth import router as auth_router, seed_default_user
-from codesentinel.api.database import IssueState, PRState, FindingRecord, engine, get_db
+from codesentinel.api.database import IssueState, PRState, FindingRecord, engine, get_db, get_active_repo, set_active_repo
 from codesentinel.api.webhook import router as webhook_router
 from codesentinel.config import load_config
+from codesentinel.github_client import GitHubClient
 from codesentinel.observability.metrics import (
     get_metrics_payload,
     FEEDBACK_TOTAL,
@@ -344,6 +346,29 @@ def submit_feedback(finding_id: int, payload: dict, db: Session = Depends(get_db
 def get_issues(db: Session = Depends(get_db)):
     issues = db.query(IssueState).order_by(IssueState.number.desc()).all()
     return [{"number": iss.number, "title": iss.title, "status": iss.status, "auto_type": iss.auto_type, "priority": iss.priority} for iss in issues]
+
+@app.get("/api/repos")
+def list_repos():
+    active = get_active_repo()
+    repos: list[str] = []
+    try:
+        client = GitHubClient()
+        if client.token:
+            repos = client.get_repos()
+    except Exception:
+        pass
+    if active not in repos:
+        repos.insert(0, active)
+    return {"active_repo": active, "repos": repos}
+
+@app.put("/api/repo")
+def switch_repo(payload: dict):
+    repo = (payload.get("repo") or "").strip()
+    owner, _, name = repo.partition("/")
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo) or owner in {".", ".."} or name in {".", ".."}:
+        raise HTTPException(status_code=400, detail="Repository must be in 'owner/repo' format")
+    changed = set_active_repo(repo)
+    return {"status": "ok", "active_repo": repo, "changed": changed}
 
 console_dist = os.path.join(os.path.expanduser("~"), "codesentinel-ai", "console", "dist")
 
